@@ -20,7 +20,7 @@ class MainActivity : ComponentActivity() {
         // Enable edge-to-edge
         enableEdgeToEdge()
 
-        // Make sure system bars don't overlap content
+        // mastiin konten gaada yang overlap
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         setContent {

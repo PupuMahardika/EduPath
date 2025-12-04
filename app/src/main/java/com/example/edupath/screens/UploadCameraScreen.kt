@@ -62,7 +62,7 @@ fun UploadCameraScreen(
     ) {
         when {
             cameraPermissionState.status.isGranted -> {
-                // Camera Preview
+                // preview kamera nya
                 AndroidView(
                     factory = { ctx ->
                         val previewView = PreviewView(ctx)
@@ -99,7 +99,7 @@ fun UploadCameraScreen(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Camera Controls Overlay
+                // kontrol kamera dan overlay
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -137,7 +137,7 @@ fun UploadCameraScreen(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Capture Button
+                        // tombol capture
                         Box(
                             modifier = Modifier
                                 .size(80.dp)
@@ -180,7 +180,7 @@ fun UploadCameraScreen(
                 }
             }
             cameraPermissionState.status.shouldShowRationale -> {
-                // Permission Rationale
+                // cek permission
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -200,7 +200,7 @@ fun UploadCameraScreen(
                 }
             }
             else -> {
-                // Permission Denied
+                // kalau permission kamera denied
                 Column(
                     modifier = Modifier
                         .fillMaxSize()

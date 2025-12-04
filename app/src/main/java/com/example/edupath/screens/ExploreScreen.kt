@@ -40,7 +40,7 @@ fun ExploreScreen(
 ) {
     val context = LocalContext.current
 
-    // Collect state from ViewModel
+    // ngambil state dari viewmodel
     val searchQuery by viewModel.searchQuery.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val materials by viewModel.materials.collectAsState()
@@ -48,7 +48,7 @@ fun ExploreScreen(
 
     val categories = listOf("All", "Design", "Programming", "UI/UX")
 
-    // Remember LazyList scroll state untuk preserve scroll position
+    // Remember LazyList scroll stat
     val listState = rememberLazyListState()
 
     // Snackbar host state
