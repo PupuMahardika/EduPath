@@ -67,19 +67,24 @@ dependencies {
     // Coil untuk load images
     implementation("io.coil-kt:coil-compose:2.5.0")
 
-    // DataStore untuk local storage
+    // DataStore
     implementation("androidx.datastore:datastore-preferences:1.0.0")
 
-    // CameraX untuk camera functionality
+    // CameraX
     implementation("androidx.camera:camera-camera2:1.3.1")
     implementation("androidx.camera:camera-lifecycle:1.3.1")
     implementation("androidx.camera:camera-view:1.3.1")
 
-    // Permissions handling
+    // Permissions
     implementation("com.google.accompanist:accompanist-permissions:0.32.0")
 
-    // Gson untuk JSON serialization
+    // Gson
     implementation("com.google.code.gson:gson:2.10.1")
+
+    // Media3 ExoPlayer untuk video
+    implementation("androidx.media3:media3-exoplayer:1.2.0")
+    implementation("androidx.media3:media3-ui:1.2.0")
+    implementation("androidx.media3:media3-common:1.2.0")
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
@@ -88,5 +93,4 @@ dependencies {
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
-
 }

@@ -1,7 +1,7 @@
 package com.example.edupath.navigation
 
 import androidx.compose.runtime.*
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -15,7 +15,9 @@ import com.example.edupath.viewmodel.MyMaterialsViewModel
 fun NavGraph(
     navController: NavHostController
 ) {
+    val context = LocalContext.current
     var selectedTab by remember { mutableStateOf(0) }
+    var capturedImageUri by remember { mutableStateOf<String?>(null) }
 
     NavHost(
         navController = navController,
@@ -69,15 +71,15 @@ fun NavGraph(
             )
         }
 
-        // Explore Route dengan ViewModel
         composable(Screen.Explore.route) {
-            val exploreViewModel: ExploreViewModel = viewModel()
+            val exploreViewModel = remember { ExploreViewModel(context) }
 
             ExploreScreen(
                 onNavigateBack = {
                     navController.popBackStack()
                 },
                 onNavigateToUpload = {
+                    capturedImageUri = null
                     navController.navigate(Screen.Upload.route)
                 },
                 onNavigateToViewMaterial = { materialId ->
@@ -87,13 +89,12 @@ fun NavGraph(
             )
         }
 
-        // My Materials Route dengan ViewModel
         composable(Screen.MyMaterials.route) {
             LaunchedEffect(Unit) {
                 selectedTab = 2
             }
 
-            val myMaterialsViewModel: MyMaterialsViewModel = viewModel()
+            val myMaterialsViewModel = remember { MyMaterialsViewModel(context) }
 
             MyMaterialsScreen(
                 onNavigateBack = {
@@ -103,6 +104,7 @@ fun NavGraph(
                     navController.navigate(Screen.ViewMaterial.createRoute(materialId))
                 },
                 onNavigateToUpload = {
+                    capturedImageUri = null
                     navController.navigate(Screen.Upload.route)
                 },
                 viewModel = myMaterialsViewModel
@@ -116,19 +118,20 @@ fun NavGraph(
                 },
                 onNavigateToCamera = {
                     navController.navigate(Screen.UploadCamera.route)
-                }
+                },
+                capturedImageUri = capturedImageUri
             )
         }
 
         composable(Screen.UploadCamera.route) {
             UploadCameraScreen(
-                onNavigateBack = {
+                onNavigateBack = { imageUri ->
+                    capturedImageUri = imageUri
                     navController.popBackStack()
                 }
             )
         }
 
-        // View Material Route dengan Parameter
         composable(
             route = Screen.ViewMaterial.route,
             arguments = listOf(

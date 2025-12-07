@@ -1,34 +1,43 @@
 package com.example.edupath.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import com.example.edupath.datastore.PreferencesManager
 import com.example.edupath.model.Material
-import com.example.edupath.repository.MaterialRepository
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
 
-class ExploreViewModel(
-    private val savedStateHandle: SavedStateHandle
-) : ViewModel() {
+class ExploreViewModel(private val context: Context) : ViewModel() {
 
-    // State untuk search query
-    private val _searchQuery = MutableStateFlow(
-        savedStateHandle.get<String>(SEARCH_QUERY_KEY) ?: ""
-    )
+    private val preferencesManager = PreferencesManager(context)
+
+    private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
-    // State untuk selected category
-    private val _selectedCategory = MutableStateFlow(
-        savedStateHandle.get<String>(SELECTED_CATEGORY_KEY) ?: "All"
-    )
+    private val _selectedCategory = MutableStateFlow("All")
     val selectedCategory: StateFlow<String> = _selectedCategory.asStateFlow()
 
-    // State untuk materials list
-    private val _materials = MutableStateFlow<List<Material>>(emptyList())
-    val materials: StateFlow<List<Material>> = _materials.asStateFlow()
+    private val _allMaterials = MutableStateFlow<List<Material>>(emptyList())
 
-    // State untuk loading
+    val materials: StateFlow<List<Material>> = combine(
+        _allMaterials,
+        _searchQuery,
+        _selectedCategory
+    ) { materials, query, category ->
+        materials
+            .filter { material ->
+                val matchesCategory = category == "All" || material.category == category
+                val matchesSearch = query.isBlank() ||
+                        material.title.contains(query, ignoreCase = true)
+                matchesCategory && matchesSearch
+            }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
@@ -38,44 +47,23 @@ class ExploreViewModel(
 
     fun onSearchQueryChange(query: String) {
         _searchQuery.value = query
-        savedStateHandle[SEARCH_QUERY_KEY] = query
-        filterMaterials()
     }
 
     fun onCategorySelected(category: String) {
         _selectedCategory.value = category
-        savedStateHandle[SELECTED_CATEGORY_KEY] = category
-        filterMaterials()
     }
 
     private fun loadMaterials() {
-        _isLoading.value = true
-        _materials.value = MaterialRepository.getAllMaterials()
-        _isLoading.value = false
-        filterMaterials()
-    }
-
-    private fun filterMaterials() {
-        var filtered = MaterialRepository.getAllMaterials()
-
-        // Filter by category
-        if (_selectedCategory.value != "All") {
-            filtered = filtered.filter { it.category == _selectedCategory.value }
-        }
-
-        // Filter by search query
-        if (_searchQuery.value.isNotBlank()) {
-            filtered = filtered.filter {
-                it.title.contains(_searchQuery.value, ignoreCase = true) ||
-                        it.description.contains(_searchQuery.value, ignoreCase = true)
+        viewModelScope.launch {
+            _isLoading.value = true
+            preferencesManager.getAllMaterials().collect { materials ->
+                _allMaterials.value = materials
+                _isLoading.value = false
             }
         }
-
-        _materials.value = filtered
     }
 
-    companion object {
-        private const val SEARCH_QUERY_KEY = "search_query"
-        private const val SELECTED_CATEGORY_KEY = "selected_category"
+    fun refreshMaterials() {
+        loadMaterials()
     }
 }

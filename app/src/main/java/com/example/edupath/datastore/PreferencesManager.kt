@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.edupath.data.User
 import com.example.edupath.data.UserSession
+import com.example.edupath.model.Material
+import com.example.edupath.model.MaterialProgress
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.Flow
@@ -21,8 +23,8 @@ class PreferencesManager(private val context: Context) {
     companion object {
         private val USERS_KEY = stringPreferencesKey("users")
         private val CURRENT_SESSION_KEY = stringPreferencesKey("current_session")
-        private val MATERIAL_PROGRESS_PREFIX = "material_progress_"
-        private val UPLOADED_MATERIALS_KEY = stringPreferencesKey("uploaded_materials")
+        private val MATERIALS_KEY = stringPreferencesKey("materials")
+        private val MATERIAL_PROGRESS_KEY = stringPreferencesKey("material_progress")
     }
 
     // === USER MANAGEMENT ===
@@ -31,7 +33,6 @@ class PreferencesManager(private val context: Context) {
         return try {
             val users = getAllUsers().first()
 
-            // Check if email already exists
             if (users.any { it.email == email }) {
                 return Result.failure(Exception("Email already registered"))
             }
@@ -112,44 +113,77 @@ class PreferencesManager(private val context: Context) {
         }
     }
 
-    // === MATERIAL PROGRESS TRACKING ===
+    // === MATERIAL MANAGEMENT ===
 
-    suspend fun saveMaterialProgress(materialId: String, progress: Float) {
-        val key = stringPreferencesKey("${MATERIAL_PROGRESS_PREFIX}$materialId")
-        context.dataStore.edit { preferences ->
-            preferences[key] = progress.toString()
-        }
-    }
-
-    fun getMaterialProgress(materialId: String): Flow<Float> {
-        val key = stringPreferencesKey("${MATERIAL_PROGRESS_PREFIX}$materialId")
-        return context.dataStore.data.map { preferences ->
-            preferences[key]?.toFloatOrNull() ?: 0f
-        }
-    }
-
-    // === UPLOADED MATERIALS ===
-
-    suspend fun saveUploadedMaterial(material: com.example.edupath.data.UploadedMaterial) {
-        val materials = getUploadedMaterials().first().toMutableList()
+    suspend fun saveMaterial(material: Material) {
+        val materials = getAllMaterials().first().toMutableList()
         materials.add(material)
 
         context.dataStore.edit { preferences ->
-            preferences[UPLOADED_MATERIALS_KEY] = gson.toJson(materials)
+            preferences[MATERIALS_KEY] = gson.toJson(materials)
         }
     }
 
-    fun getUploadedMaterials(): Flow<List<com.example.edupath.data.UploadedMaterial>> {
+    fun getAllMaterials(): Flow<List<Material>> {
         return context.dataStore.data.map { preferences ->
-            val materialsJson = preferences[UPLOADED_MATERIALS_KEY] ?: "[]"
-            val type = object : TypeToken<List<com.example.edupath.data.UploadedMaterial>>() {}.type
+            val materialsJson = preferences[MATERIALS_KEY] ?: "[]"
+            val type = object : TypeToken<List<Material>>() {}.type
             gson.fromJson(materialsJson, type) ?: emptyList()
         }
     }
 
-    fun getUserUploadedMaterials(userId: String): Flow<List<com.example.edupath.data.UploadedMaterial>> {
-        return getUploadedMaterials().map { materials ->
+    fun getUserMaterials(userId: String): Flow<List<Material>> {
+        return getAllMaterials().map { materials ->
             materials.filter { it.userId == userId }
+        }
+    }
+
+    fun getMaterialById(materialId: String): Flow<Material?> {
+        return getAllMaterials().map { materials ->
+            materials.find { it.id == materialId }
+        }
+    }
+
+    suspend fun deleteMaterial(materialId: String) {
+        val materials = getAllMaterials().first().toMutableList()
+        materials.removeAll { it.id == materialId }
+
+        context.dataStore.edit { preferences ->
+            preferences[MATERIALS_KEY] = gson.toJson(materials)
+        }
+    }
+
+    // === MATERIAL PROGRESS TRACKING ===
+
+    suspend fun saveMaterialProgress(progress: MaterialProgress) {
+        val progressList = getAllProgress().first().toMutableList()
+
+        // Remove existing progress for same material
+        progressList.removeAll { it.materialId == progress.materialId && it.userId == progress.userId }
+        progressList.add(progress)
+
+        context.dataStore.edit { preferences ->
+            preferences[MATERIAL_PROGRESS_KEY] = gson.toJson(progressList)
+        }
+    }
+
+    fun getMaterialProgress(materialId: String, userId: String): Flow<MaterialProgress?> {
+        return getAllProgress().map { progressList ->
+            progressList.find { it.materialId == materialId && it.userId == userId }
+        }
+    }
+
+    fun getUserProgress(userId: String): Flow<List<MaterialProgress>> {
+        return getAllProgress().map { progressList ->
+            progressList.filter { it.userId == userId }
+        }
+    }
+
+    private fun getAllProgress(): Flow<List<MaterialProgress>> {
+        return context.dataStore.data.map { preferences ->
+            val progressJson = preferences[MATERIAL_PROGRESS_KEY] ?: "[]"
+            val type = object : TypeToken<List<MaterialProgress>>() {}.type
+            gson.fromJson(progressJson, type) ?: emptyList()
         }
     }
 }

@@ -1,7 +1,6 @@
 package com.example.edupath.screens
 
 import android.widget.Toast
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -16,19 +15,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.edupath.model.Material
 import com.example.edupath.ui.theme.PrimaryBlue
 import com.example.edupath.viewmodel.ExploreViewModel
+import java.text.SimpleDateFormat
+import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -36,31 +33,24 @@ fun ExploreScreen(
     onNavigateBack: () -> Unit,
     onNavigateToUpload: () -> Unit,
     onNavigateToViewMaterial: (String) -> Unit,
-    viewModel: ExploreViewModel = viewModel()
+    viewModel: ExploreViewModel
 ) {
     val context = LocalContext.current
 
-    // ngambil state dari viewmodel
     val searchQuery by viewModel.searchQuery.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val materials by viewModel.materials.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
 
     val categories = listOf("All", "Design", "Programming", "UI/UX")
-
-    // Remember LazyList scroll stat
     val listState = rememberLazyListState()
 
-    // Snackbar host state
-    val snackbarHostState = remember { SnackbarHostState() }
-
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        text = "Explore",
+                        text = "Explore Materials",
                         fontWeight = FontWeight.Bold,
                         fontSize = 20.sp
                     )
@@ -74,18 +64,11 @@ fun ExploreScreen(
                     }
                 },
                 actions = {
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 16.dp)
-                            .size(40.dp)
-                            .background(PrimaryBlue, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "P",
-                            color = Color.White,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold
+                    IconButton(onClick = { viewModel.refreshMaterials() }) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Refresh",
+                            tint = PrimaryBlue
                         )
                     }
                 },
@@ -118,7 +101,6 @@ fun ExploreScreen(
         ) {
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Search Bar
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { viewModel.onSearchQueryChange(it) },
@@ -157,7 +139,6 @@ fun ExploreScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Category Tabs
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -191,7 +172,6 @@ fun ExploreScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Materials Count
             Text(
                 text = "${materials.size} materials found",
                 fontSize = 14.sp,
@@ -199,7 +179,6 @@ fun ExploreScreen(
                 modifier = Modifier.padding(bottom = 12.dp)
             )
 
-            // Loading Indicator
             if (isLoading) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -208,57 +187,51 @@ fun ExploreScreen(
                     CircularProgressIndicator(color = PrimaryBlue)
                 }
             } else if (materials.isEmpty()) {
-                // Empty State
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "🔍",
+                            text = "📁",
                             fontSize = 64.sp
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "No materials found",
+                            text = "No materials yet",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.Gray
                         )
                         Text(
-                            text = "Try different search terms or category",
+                            text = "Upload your first material!",
                             fontSize = 14.sp,
                             color = Color.Gray
                         )
                     }
                 }
             } else {
-                // Materials LazyList dengan state preservation
                 LazyColumn(
-                    state = listState,  // Preserve scroll position
+                    state = listState,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(
                         items = materials,
-                        key = { material -> material.id }  // Key untuk efficient recomposition
+                        key = { material -> material.id }
                     ) { material ->
-                        MaterialCard(
+                        ExploreMaterialCard(
                             material = material,
                             onClick = {
-                                // Show Toast with material info
                                 Toast.makeText(
                                     context,
-                                    "Opening: ${material.title}\nCategory: ${material.category}\nRating: ${material.rating}",
+                                    "Opening: ${material.title}",
                                     Toast.LENGTH_SHORT
                                 ).show()
-
-                                // Navigate to view material
                                 onNavigateToViewMaterial(material.id)
                             }
                         )
                     }
 
-                    // Bottom spacing
                     item {
                         Spacer(modifier = Modifier.height(80.dp))
                     }
@@ -269,65 +242,55 @@ fun ExploreScreen(
 }
 
 @Composable
-fun MaterialCard(
+fun ExploreMaterialCard(
     material: Material,
     onClick: () -> Unit
 ) {
+    val dateFormatter = remember { SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()) }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(120.dp)
             .clickable { onClick() },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = Color(0xFFF8F9FA)
         ),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = 2.dp,
-            pressedElevation = 8.dp
+            defaultElevation = 2.dp
         )
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Image/Icon Box - DENGAN GAMBAR
+            // File Type Icon
             Box(
                 modifier = Modifier
-                    .size(88.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(PrimaryBlue.copy(alpha = 0.1f))
+                    .size(60.dp)
+                    .background(PrimaryBlue.copy(alpha = 0.1f), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
             ) {
-                if (material.imageRes != null) {
-                    Image(
-                        painter = painterResource(id = material.imageRes),
-                        contentDescription = material.title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    // Fallback ke emoji jika tidak ada gambar
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = material.icon,
-                            fontSize = 40.sp
-                        )
-                    }
-                }
+                Icon(
+                    imageVector = when (material.fileType) {
+                        "pdf" -> Icons.Default.PictureAsPdf
+                        "video" -> Icons.Default.VideoLibrary
+                        "image" -> Icons.Default.Image
+                        else -> Icons.Default.InsertDriveFile
+                    },
+                    contentDescription = null,
+                    tint = PrimaryBlue,
+                    modifier = Modifier.size(32.dp)
+                )
             }
 
             Spacer(modifier = Modifier.width(16.dp))
 
-            // Content
             Column(
                 modifier = Modifier.weight(1f)
             ) {
-                // Title
                 Text(
                     text = material.title,
                     fontSize = 16.sp,
@@ -339,69 +302,46 @@ fun MaterialCard(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // Description
-                Text(
-                    text = material.description,
-                    fontSize = 12.sp,
-                    color = Color.Gray,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Metadata Row
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Rating
-                    Icon(
-                        imageVector = Icons.Default.Star,
-                        contentDescription = null,
-                        tint = Color(0xFFFFA000),
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = material.rating,
-                        fontSize = 12.sp,
-                        color = Color.Gray,
-                        fontWeight = FontWeight.Medium
-                    )
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    // Duration
-                    Icon(
-                        imageVector = Icons.Default.Schedule,
-                        contentDescription = null,
-                        tint = Color.Gray,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = material.duration,
-                        fontSize = 12.sp,
-                        color = Color.Gray
-                    )
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    // Category Badge
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(8.dp),
                         color = PrimaryBlue.copy(alpha = 0.1f)
                     ) {
                         Text(
                             text = material.category,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             color = PrimaryBlue,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Text(
+                        text = material.fileType.uppercase(),
+                        fontSize = 11.sp,
+                        color = Color.Gray,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = dateFormatter.format(Date(material.uploadedAt)),
+                    fontSize = 12.sp,
+                    color = Color.Gray
+                )
             }
+
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = Color.Gray
+            )
         }
     }
 }

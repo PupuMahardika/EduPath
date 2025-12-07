@@ -1,79 +1,91 @@
 package com.example.edupath.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.SavedStateHandle
-import com.example.edupath.model.MyMaterial
-import com.example.edupath.repository.MaterialRepository
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import androidx.lifecycle.viewModelScope
+import com.example.edupath.datastore.PreferencesManager
+import com.example.edupath.model.Material
+import com.example.edupath.model.MaterialProgress
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
 
-class MyMaterialsViewModel(
-    private val savedStateHandle: SavedStateHandle
-) : ViewModel() {
+class MyMaterialsViewModel(private val context: Context) : ViewModel() {
 
-    private val _searchQuery = MutableStateFlow(
-        savedStateHandle.get<String>(SEARCH_QUERY_KEY) ?: ""
-    )
+    private val preferencesManager = PreferencesManager(context)
+
+    private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
-    private val _selectedCategory = MutableStateFlow(
-        savedStateHandle.get<String>(SELECTED_CATEGORY_KEY) ?: "All"
-    )
+    private val _selectedCategory = MutableStateFlow("All")
     val selectedCategory: StateFlow<String> = _selectedCategory.asStateFlow()
 
-    private val _myMaterials = MutableStateFlow<List<MyMaterial>>(emptyList())
-    val myMaterials: StateFlow<List<MyMaterial>> = _myMaterials.asStateFlow()
+    private val _userMaterials = MutableStateFlow<List<Material>>(emptyList())
+    private val _progressMap = MutableStateFlow<Map<String, MaterialProgress>>(emptyMap())
+
+    val myMaterials: StateFlow<List<Pair<Material, MaterialProgress?>>> = combine(
+        _userMaterials,
+        _progressMap,
+        _searchQuery,
+        _selectedCategory
+    ) { materials, progressMap, query, category ->
+        materials
+            .filter { material ->
+                val matchesCategory = category == "All" || material.category == category
+                val matchesSearch = query.isBlank() ||
+                        material.title.contains(query, ignoreCase = true)
+                matchesCategory && matchesSearch
+            }
+            .map { material ->
+                material to progressMap[material.id]
+            }
+            .sortedByDescending { it.second?.lastAccessed ?: 0L }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
     init {
-        loadMyMaterials()
+        loadUserMaterials()
     }
 
     fun onSearchQueryChange(query: String) {
         _searchQuery.value = query
-        savedStateHandle[SEARCH_QUERY_KEY] = query
-        filterMaterials()
     }
 
     fun onCategorySelected(category: String) {
         _selectedCategory.value = category
-        savedStateHandle[SELECTED_CATEGORY_KEY] = category
-        filterMaterials()
     }
 
-    private fun loadMyMaterials() {
-        _isLoading.value = true
-        _myMaterials.value = MaterialRepository.getMyMaterials()
-        _isLoading.value = false
-        filterMaterials()
-    }
+    private fun loadUserMaterials() {
+        viewModelScope.launch {
+            _isLoading.value = true
 
-    private fun filterMaterials() {
-        var filtered = MaterialRepository.getMyMaterials()
+            try {
+                // Get current user session
+                val session = preferencesManager.getCurrentSession().first()
 
-        if (_selectedCategory.value != "All") {
-            filtered = filtered.filter { it.category == _selectedCategory.value }
-        }
+                if (session != null) {
+                    // Get user's materials (only first emission)
+                    val materials = preferencesManager.getUserMaterials(session.userId).first()
+                    _userMaterials.value = materials
 
-        if (_searchQuery.value.isNotBlank()) {
-            filtered = filtered.filter {
-                it.title.contains(_searchQuery.value, ignoreCase = true) ||
-                        it.description.contains(_searchQuery.value, ignoreCase = true)
+                    // Get progress for user's materials (only first emission)
+                    val progressList = preferencesManager.getUserProgress(session.userId).first()
+                    _progressMap.value = progressList.associateBy { it.materialId }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            } finally {
+                _isLoading.value = false
             }
         }
-
-        _myMaterials.value = filtered
     }
 
     fun refreshMaterials() {
-        loadMyMaterials()
-    }
-
-    companion object {
-        private const val SEARCH_QUERY_KEY = "search_query"
-        private const val SELECTED_CATEGORY_KEY = "selected_category"
+        loadUserMaterials()
     }
 }
