@@ -26,8 +26,6 @@ import com.example.edupath.model.MaterialProgress
 import com.example.edupath.ui.theme.PrimaryBlue
 import com.example.edupath.viewmodel.MyMaterialsViewModel
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.*
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,11 +42,22 @@ fun MyMaterialsScreen(
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val myMaterials by viewModel.myMaterials.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val syncStatus by viewModel.syncStatus.collectAsState()
 
     val categories = listOf("All", "Design", "Programming", "UI/UX")
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    // Show sync status
+    LaunchedEffect(syncStatus) {
+        syncStatus?.let {
+            snackbarHostState.showSnackbar(
+                message = it,
+                duration = SnackbarDuration.Short
+            )
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -179,12 +188,30 @@ fun MyMaterialsScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            Text(
-                text = "${myMaterials.size} materials",
-                fontSize = 14.sp,
-                color = Color.Gray,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${myMaterials.size} materials",
+                    fontSize = 14.sp,
+                    color = Color.Gray
+                )
+
+                // Progress summary
+                val totalWithProgress = myMaterials.count { it.second != null }
+                if (totalWithProgress > 0) {
+                    Text(
+                        text = "$totalWithProgress with progress",
+                        fontSize = 12.sp,
+                        color = PrimaryBlue,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             if (isLoading) {
                 Box(
@@ -238,18 +265,23 @@ fun MyMaterialsScreen(
                                 scope.launch {
                                     val progressText = progress?.let {
                                         when (material.fileType) {
-                                            "pdf" -> "Page ${it.currentPage} - ${(it.progress * 100).roundToInt()}% completed"
+                                            "pdf" -> "Page ${it.currentPage}/${material.totalPages} - ${(it.progress * 100).roundToInt()}% completed"
                                             "video" -> "${(it.progress * 100).roundToInt()}% watched"
                                             else -> "Viewed"
                                         }
-                                    } ?: "Not started"
+                                    } ?: "Not started yet"
 
                                     snackbarHostState.showSnackbar(
-                                        message = "${material.title} - $progressText",
+                                        message = progressText,
                                         duration = SnackbarDuration.Short
                                     )
                                 }
                                 onNavigateToViewMaterial(material.id)
+                            },
+                            onSyncProgress = {
+                                progress?.let {
+                                    viewModel.syncProgressToServer(material.id, it)
+                                }
                             }
                         )
                     }
@@ -267,9 +299,11 @@ fun MyMaterialsScreen(
 fun MyMaterialCard(
     material: Material,
     progress: MaterialProgress?,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onSyncProgress: () -> Unit
 ) {
     val progressPercentage = (progress?.progress ?: 0f) * 100
+    val hasProgress = progress != null && (material.fileType == "pdf" || material.fileType == "video")
 
     Card(
         modifier = Modifier
@@ -352,9 +386,25 @@ fun MyMaterialCard(
                         )
                     }
                 }
+
+                // Sync button for materials with progress
+                if (hasProgress) {
+                    IconButton(
+                        onClick = onSyncProgress,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CloudUpload,
+                            contentDescription = "Sync Progress",
+                            tint = PrimaryBlue,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
 
-            if (progress != null && material.fileType != "image") {
+            // Progress indicator (FIXED: Always show for PDF and Video)
+            if (material.fileType == "pdf" || material.fileType == "video") {
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Row(
@@ -364,31 +414,52 @@ fun MyMaterialCard(
                 ) {
                     Text(
                         text = when (material.fileType) {
-                            "pdf" -> "Page ${progress.currentPage}/${material.totalPages}"
-                            "video" -> formatDuration(progress.currentPosition)
+                            "pdf" -> if (progress != null) {
+                                "Page ${progress.currentPage}/${material.totalPages}"
+                            } else {
+                                "Page 0/${material.totalPages}"
+                            }
+                            "video" -> if (progress != null) {
+                                formatDuration(progress.currentPosition)
+                            } else {
+                                "0:00"
+                            }
                             else -> ""
                         },
                         fontSize = 12.sp,
                         color = Color.Gray
                     )
 
-                    Text(
-                        text = "${progressPercentage.roundToInt()}%",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = PrimaryBlue
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (progress?.completed == true) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = "Completed",
+                                tint = Color(0xFF4CAF50),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Text(
+                            text = "${progressPercentage.roundToInt()}%",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (progress?.completed == true) Color(0xFF4CAF50) else PrimaryBlue
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
 
                 LinearProgressIndicator(
-                    progress = progress.progress,
+                    progress = progress?.progress ?: 0f,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(6.dp)
                         .clip(RoundedCornerShape(3.dp)),
-                    color = PrimaryBlue,
+                    color = if (progress?.completed == true) Color(0xFF4CAF50) else PrimaryBlue,
                     trackColor = Color(0xFFE0E0E0)
                 )
             }

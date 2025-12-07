@@ -6,12 +6,15 @@ import androidx.lifecycle.viewModelScope
 import com.example.edupath.datastore.PreferencesManager
 import com.example.edupath.model.Material
 import com.example.edupath.model.MaterialProgress
+import com.example.edupath.repository.MaterialRepository
+import com.example.edupath.api.response.ProgressRequest
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 class MyMaterialsViewModel(private val context: Context) : ViewModel() {
 
     private val preferencesManager = PreferencesManager(context)
+    private val materialRepository = MaterialRepository()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -48,6 +51,9 @@ class MyMaterialsViewModel(private val context: Context) : ViewModel() {
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val _syncStatus = MutableStateFlow<String?>(null)
+    val syncStatus: StateFlow<String?> = _syncStatus.asStateFlow()
+
     init {
         loadUserMaterials()
     }
@@ -65,17 +71,22 @@ class MyMaterialsViewModel(private val context: Context) : ViewModel() {
             _isLoading.value = true
 
             try {
-                // Get current user session
                 val session = preferencesManager.getCurrentSession().first()
 
                 if (session != null) {
-                    // Get user's materials (only first emission)
-                    val materials = preferencesManager.getUserMaterials(session.userId).first()
-                    _userMaterials.value = materials
+                    // Load materials
+                    launch {
+                        preferencesManager.getUserMaterials(session.userId).collect { materials ->
+                            _userMaterials.value = materials
+                        }
+                    }
 
-                    // Get progress for user's materials (only first emission)
-                    val progressList = preferencesManager.getUserProgress(session.userId).first()
-                    _progressMap.value = progressList.associateBy { it.materialId }
+                    // Load progress
+                    launch {
+                        preferencesManager.getUserProgress(session.userId).collect { progressList ->
+                            _progressMap.value = progressList.associateBy { it.materialId }
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -87,5 +98,42 @@ class MyMaterialsViewModel(private val context: Context) : ViewModel() {
 
     fun refreshMaterials() {
         loadUserMaterials()
+    }
+
+    // Sync progress ke server
+    fun syncProgressToServer(materialId: String, progress: MaterialProgress) {
+        viewModelScope.launch {
+            _syncStatus.value = "Syncing progress to server..."
+
+            try {
+                val progressRequest = ProgressRequest(
+                    materialId = materialId,
+                    userId = progress.userId,
+                    currentPage = progress.currentPage,
+                    currentPosition = progress.currentPosition,
+                    progress = progress.progress,
+                    completed = progress.completed
+                )
+
+                // Convert materialId to Int for API
+                val apiMaterialId = materialId.replace("api_", "").toIntOrNull() ?: 1
+
+                val result = materialRepository.updateProgress(apiMaterialId, progressRequest)
+
+                result.onSuccess {
+                    _syncStatus.value = "Progress synced successfully"
+                    kotlinx.coroutines.delay(2000)
+                    _syncStatus.value = null
+                }.onFailure { error ->
+                    _syncStatus.value = "Sync failed: ${error.message}"
+                    kotlinx.coroutines.delay(3000)
+                    _syncStatus.value = null
+                }
+            } catch (e: Exception) {
+                _syncStatus.value = "Error: ${e.message}"
+                kotlinx.coroutines.delay(3000)
+                _syncStatus.value = null
+            }
+        }
     }
 }

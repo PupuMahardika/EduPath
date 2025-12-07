@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.edupath.model.Material
 import com.example.edupath.ui.theme.PrimaryBlue
 import com.example.edupath.viewmodel.ExploreViewModel
@@ -36,16 +37,43 @@ fun ExploreScreen(
     viewModel: ExploreViewModel
 ) {
     val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
 
     val searchQuery by viewModel.searchQuery.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val materials by viewModel.materials.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val errorMessage by viewModel.errorMessage.collectAsState()
+    val syncStatus by viewModel.syncStatus.collectAsState()
 
     val categories = listOf("All", "Design", "Programming", "UI/UX")
     val listState = rememberLazyListState()
 
+    // Show error message
+    LaunchedEffect(errorMessage) {
+        errorMessage?.let {
+            snackbarHostState.showSnackbar(
+                message = it,
+                duration = SnackbarDuration.Short
+            )
+            viewModel.clearError()
+        }
+    }
+
+    // Show sync status
+    LaunchedEffect(syncStatus) {
+        syncStatus?.let {
+            if (it.contains("Successfully")) {
+                snackbarHostState.showSnackbar(
+                    message = it,
+                    duration = SnackbarDuration.Short
+                )
+            }
+        }
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -64,6 +92,14 @@ fun ExploreScreen(
                     }
                 },
                 actions = {
+                    // Sync button
+                    IconButton(onClick = { viewModel.syncMaterialsFromServer() }) {
+                        Icon(
+                            imageVector = Icons.Default.Sync,
+                            contentDescription = "Sync from Server",
+                            tint = PrimaryBlue
+                        )
+                    }
                     IconButton(onClick = { viewModel.refreshMaterials() }) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
@@ -100,6 +136,49 @@ fun ExploreScreen(
                 .padding(horizontal = 20.dp)
         ) {
             Spacer(modifier = Modifier.height(8.dp))
+
+            // Sync status indicator
+            syncStatus?.let { status ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (status.contains("Success"))
+                            Color(0xFF4CAF50).copy(alpha = 0.1f)
+                        else
+                            PrimaryBlue.copy(alpha = 0.1f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (status.contains("Syncing")) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = PrimaryBlue
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = Color(0xFF4CAF50),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Text(
+                            text = status,
+                            fontSize = 13.sp,
+                            color = Color.Black
+                        )
+                    }
+                }
+            }
 
             OutlinedTextField(
                 value = searchQuery,
@@ -204,7 +283,7 @@ fun ExploreScreen(
                             color = Color.Gray
                         )
                         Text(
-                            text = "Upload your first material!",
+                            text = "Tap sync button to load from server",
                             fontSize = 14.sp,
                             color = Color.Gray
                         )
@@ -266,24 +345,34 @@ fun ExploreMaterialCard(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // File Type Icon
+            // Thumbnail/Icon with image loading
             Box(
                 modifier = Modifier
                     .size(60.dp)
                     .background(PrimaryBlue.copy(alpha = 0.1f), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = when (material.fileType) {
-                        "pdf" -> Icons.Default.PictureAsPdf
-                        "video" -> Icons.Default.VideoLibrary
-                        "image" -> Icons.Default.Image
-                        else -> Icons.Default.InsertDriveFile
-                    },
-                    contentDescription = null,
-                    tint = PrimaryBlue,
-                    modifier = Modifier.size(32.dp)
-                )
+                if (material.fileType == "image" && material.fileUri.startsWith("http")) {
+                    AsyncImage(
+                        model = material.fileUri,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(60.dp)
+                            .background(Color.Transparent, RoundedCornerShape(12.dp))
+                    )
+                } else {
+                    Icon(
+                        imageVector = when (material.fileType) {
+                            "pdf" -> Icons.Default.PictureAsPdf
+                            "video" -> Icons.Default.VideoLibrary
+                            "image" -> Icons.Default.Image
+                            else -> Icons.Default.InsertDriveFile
+                        },
+                        contentDescription = null,
+                        tint = PrimaryBlue,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.width(16.dp))
@@ -296,7 +385,7 @@ fun ExploreMaterialCard(
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.Black,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
 
